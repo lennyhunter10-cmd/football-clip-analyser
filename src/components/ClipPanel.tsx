@@ -1,4 +1,5 @@
 import type { Flag, Instance, Project } from '../core/types';
+import { toPercent, type PitchSize } from '../core/pitch';
 import { labelKey } from '../core/coding';
 import { fmt } from '../util';
 import { Check, ListPlus, Play, Star, Trash, X, DownloadSimple } from '@phosphor-icons/react';
@@ -13,9 +14,11 @@ interface Props {
   onAddToPlaylist: () => void;
   onExport: () => void;
   ffmpegOk: boolean;
+  pitchSize: PitchSize;
+  onClearLoc: () => void;
 }
 
-export function ClipPanel({ project, inst, isOpen, onUpdate, onDelete, onPlay, onAddToPlaylist, onExport, ffmpegOk }: Props) {
+export function ClipPanel({ project, inst, isOpen, onUpdate, onDelete, onPlay, onAddToPlaylist, onExport, ffmpegOk, pitchSize, onClearLoc }: Props) {
   const codes = [...new Set([...project.buttons.map((b) => b.name), ...project.instances.map((i) => i.code)])];
   const flagBtn = (f: Flag, text: React.ReactNode) => (
     <button className={inst.flag === f ? 'on' : ''} aria-pressed={inst.flag === f} onClick={() => onUpdate({ flag: inst.flag === f ? undefined : f })}>{text}</button>
@@ -58,10 +61,24 @@ export function ClipPanel({ project, inst, isOpen, onUpdate, onDelete, onPlay, o
           )) : <span className="muted">No labels yet. Use the label or player buttons.</span>}
         </div></div>
         <input placeholder="Notes" value={inst.notes ?? ''} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />
+        {inst.loc ? (
+          <div className="row-gap">
+            <span className="muted" title="0 to 100 along (x) and across (y) the pitch">
+              Location {fmtLoc(inst.loc.x, inst.loc.y, pitchSize)}
+              {inst.loc.x2 != null && inst.loc.y2 != null ? <> to {fmtLoc(inst.loc.x2, inst.loc.y2, pitchSize)}</> : null}
+            </span>
+            <button className="small" onClick={onClearLoc}>Clear location</button>
+          </div>
+        ) : null}
         {inst.drawings?.length ? (
           <div className="row-gap"><span className="muted">{inst.drawings.length} drawing(s) at {fmt(inst.drawingTime ?? inst.start)}</span><button className="small" onClick={() => onUpdate({ drawings: [], drawingTime: undefined })}>Clear drawings</button></div>
         ) : null}
       </div>
     </div>
   );
+}
+
+function fmtLoc(x: number, y: number, size: PitchSize) {
+  const p = toPercent({ x, y }, size);
+  return `x ${p.x}, y ${p.y}`;
 }

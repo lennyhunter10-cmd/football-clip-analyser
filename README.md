@@ -38,6 +38,17 @@ Exported videos go to `~/Movies/Football Clip Analyser/`.
 7. **Export XML / CSV** for other tools, or **Import XML** from a Sportscode-style file.
 8. **Save project** writes everything to a `.fca.json` file. Work is also autosaved in the browser.
 
+### Pitch calibration and locations
+
+1. Pause on a frame where the pitch lines are clear and click **Pitch → Calibrate**.
+2. Pick a landmark on the small pitch diagram (a box corner, the penalty spot, the centre spot…), then click the same spot on the video. Repeat for 4 or more points spread across the picture. With 6 or more, wide-angle lens bend is corrected too. Drag a point on the video to fine-tune it.
+3. The calibrated pitch lines are drawn over the video so you can check the fit, and the panel shows the average error in metres. Set the pitch length and width if you know them; box sizes are fixed by the Laws of the Game.
+4. **Save calibration.** On a fixed camera (Veo-style) one calibration covers the whole match. If the camera pans or zooms, recalibrate on the frame you are analysing.
+5. Choose the **Location** tool and click where an event happened, or drag from start to end for a pass. It is saved on the selected clip and drawn on the grass when you pause on it.
+6. The **Pitch map** tab shows every located clip. Filter by code, double-click a dot to play it, or place a clip by hand with **Place selected clip** when there is no calibration.
+
+Locations are stored in metres and exported in the CSV on a 0–100 scale along (X) and across (Y) the pitch.
+
 Click **Edit buttons** to change names, colours, hotkeys, lead/lag, groups and links, or load one of the starter templates (Team analysis, Individual player, Set pieces).
 
 ### Keyboard
@@ -59,7 +70,9 @@ Click **Edit buttons** to change names, colours, hotkeys, lead/lag, groups and l
 
 Included: video player, code window builder, toggle and one-press buttons with lead/lag, exclusive groups and links, label and player tagging, squads, timeline with trimming and flags, matrix with half splits, playlists, drawings on paused frames, MP4 export through FFmpeg, Sportscode-style XML import/export, CSV export, templates, undo.
 
-Next: burning drawings into exported video, pitch-location tagging and heatmaps (P1), a desktop installer (Tauri), and SQLite storage for multi-match search.
+Since v0.1: click-to-calibrate pitch mapping with lens correction, pitch lines over the video, location tagging on the grass and a pitch map.
+
+Next: burning drawings into exported video, heatmaps and pass maps (P1), automatic player detection and tracking (P2), a desktop installer (Tauri), and SQLite storage for multi-match search.
 
 ## Development
 
