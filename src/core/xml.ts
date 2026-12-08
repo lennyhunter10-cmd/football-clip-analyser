@@ -2,6 +2,7 @@
 // <file><ALL_INSTANCES><instance><ID/><start/><end/><code/><label><group/><text/></label><free_text/></instance>...
 // <ROWS><row><sort_order/><code/><R/><G/><B/></row></ROWS></file>. Times in seconds, colours 16-bit (0-65535).
 import type { Instance, Project } from './types';
+import { DEFAULT_PITCH, toPercent } from './pitch';
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -109,7 +110,17 @@ export function toCsv(project: Project): string {
     return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
   };
   const groups = [...new Set(project.instances.flatMap((i) => i.labels.map((l) => l.group ?? '')))].sort();
-  const header = ['ID', 'Code', 'Start', 'End', 'Duration', 'Flag', 'Notes', ...groups.map((g) => g || 'Label')];
+  const hasLoc = project.instances.some((i) => i.loc);
+  const size = project.pitch ?? DEFAULT_PITCH;
+  // Locations on a 0-100 scale along (X) and across (Y) the pitch, like the Wyscout public data.
+  const locCols = (i: Instance): (string | number)[] => {
+    if (!hasLoc) return [];
+    if (!i.loc) return ['', '', '', ''];
+    const a = toPercent(i.loc, size);
+    const b = i.loc.x2 != null && i.loc.y2 != null ? toPercent({ x: i.loc.x2, y: i.loc.y2 }, size) : null;
+    return [a.x, a.y, b?.x ?? '', b?.y ?? ''];
+  };
+  const header = ['ID', 'Code', 'Start', 'End', 'Duration', 'Flag', 'Notes', ...(hasLoc ? ['X', 'Y', 'End X', 'End Y'] : []), ...groups.map((g) => g || 'Label')];
   const rows = [...project.instances]
     .sort((a, b) => a.start - b.start)
     .map((i) => [
@@ -120,6 +131,7 @@ export function toCsv(project: Project): string {
       (i.end - i.start).toFixed(2),
       i.flag ?? '',
       i.notes ?? '',
+      ...locCols(i),
       ...groups.map((g) =>
         i.labels
           .filter((l) => (l.group ?? '') === g)

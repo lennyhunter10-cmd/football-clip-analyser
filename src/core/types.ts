@@ -1,3 +1,5 @@
+import type { Calibration, PitchSize } from './pitch';
+
 // Core data model. Plain JSON so projects can be saved, diffed and later stored in SQLite.
 
 export type ButtonMode = 'instant' | 'toggle';
@@ -52,6 +54,14 @@ export interface Drawing {
   text?: string;
 }
 
+/** Where an event happened, in pitch metres (see core/pitch.ts). x2/y2 = where it ended, e.g. a pass. */
+export interface PitchLoc {
+  x: number;
+  y: number;
+  x2?: number;
+  y2?: number;
+}
+
 export interface Instance {
   id: number;
   code: string;
@@ -62,6 +72,7 @@ export interface Instance {
   flag?: Flag;
   drawings?: Drawing[];
   drawingTime?: number; // video time the drawings belong to
+  loc?: PitchLoc;
 }
 
 export interface PlaylistItem {
@@ -87,6 +98,8 @@ export interface Project {
   playlists: Playlist[];
   rowColors: Record<string, string>; // colour per code (imported rows or button colours)
   halfTime?: number; // seconds where the second half starts, for per-half matrix splits
+  pitch?: PitchSize; // metres; defaults to 105 x 68
+  calibration?: Calibration; // camera <-> pitch mapping for this match's video
   nextId: number;
 }
 
