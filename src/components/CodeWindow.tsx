@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CodeButton, Label, LabelButton, OpenToggle, Player, Project } from '../core/types';
 import { PLAYER_GROUP } from '../core/types';
 import { TEMPLATES, uid } from '../core/template';
+import { Record, Stop } from '@phosphor-icons/react';
 
 interface Props {
   project: Project;
@@ -60,11 +61,11 @@ export function CodeWindow({ project, open, targetLabels, hasTarget, onPress, on
   return (
     <div className="code-window">
       <div className="panel-head">
-        <strong>Code window</strong>
+        <h2>Code window</h2>
         <div className="row-gap">
           {open.length > 0 && !edit && (
             <button className="small danger" onClick={onStopAll} title="Stop all recording buttons (Enter)">
-              Stop all ({open.length})
+              <Stop size={12} weight="fill" />Stop {open.length}
             </button>
           )}
           <button className={`small ${edit ? 'primary' : ''}`} onClick={() => { setEdit(!edit); setEditing(null); }}>
@@ -97,21 +98,23 @@ export function CodeWindow({ project, open, targetLabels, hasTarget, onPress, on
         />
       )}
       {edit && !editing && <p className="muted pad">Click a button to change it.</p>}
-      <div className="section-title">Codes</div>
-      <div className="btn-grid">
-        {project.buttons.map((b) => {
+      <div className="btn-grid codes">
+        {project.buttons.map((b, idx) => {
           const isOpen = open.some((o) => o.buttonId === b.id);
           return (
             <button
               key={b.id}
               className={`code-btn ${isOpen ? 'recording' : ''} ${editing?.id === b.id ? 'selected' : ''}`}
-              style={{ background: b.color }}
+              style={{ ['--c' as any]: b.color, ['--i' as any]: idx }}
+              aria-pressed={b.mode === 'toggle' ? isOpen : undefined}
               onClick={() => (edit ? setEditing({ kind: 'code', id: b.id }) : onPress(b.id))}
               title={`${b.mode === 'toggle' ? 'Toggle: press to start, press again to stop' : 'One press'} · lead ${b.lead}s · lag ${b.lag}s${b.group ? ` · group ${b.group}` : ''}`}
             >
+              {b.hotkey && <kbd className="btn-key">{b.hotkey.toUpperCase()}</kbd>}
               <span className="btn-name">{b.name}</span>
               <span className="btn-meta">
-                {b.mode === 'toggle' ? '◆' : '●'} {b.lead}/{b.lag}s{b.hotkey ? ` · ${b.hotkey.toUpperCase()}` : ''}
+                {b.mode === 'toggle' && <Record size={11} weight={isOpen ? 'fill' : 'regular'} />}
+                {b.mode === 'toggle' && !b.lead && !b.lag ? <span>Toggle</span> : <><span>-{b.lead}s</span><span>+{b.lag}s</span></>}
               </span>
             </button>
           );
@@ -119,7 +122,8 @@ export function CodeWindow({ project, open, targetLabels, hasTarget, onPress, on
       </div>
 
       <div className="section-title">
-        Labels {!edit && <span className="muted">{hasTarget ? (open.length ? '→ recording clips' : '→ selected clip') : '(select or code a clip first)'}</span>}
+        <h3>Labels</h3>
+        {!edit && <span className={`target ${hasTarget ? 'live' : ''}`}>{hasTarget ? (open.length ? `Adding to ${open.length} recording clip${open.length > 1 ? 's' : ''}` : 'Adding to the selected clip') : 'Code or select a clip first'}</span>}
       </div>
       {groups.map((g) => (
         <div key={g} className="label-group">
@@ -129,7 +133,7 @@ export function CodeWindow({ project, open, targetLabels, hasTarget, onPress, on
               <button
                 key={l.id}
                 className={`label-btn ${has(l) ? 'on' : ''} ${editing?.id === l.id ? 'selected' : ''}`}
-                style={{ borderColor: l.color, background: has(l) ? l.color : undefined }}
+                style={{ ['--lc' as any]: l.color, background: has(l) ? l.color : undefined }}
                 disabled={!edit && !hasTarget}
                 onClick={() => (edit ? setEditing({ kind: 'label', id: l.id }) : onLabel({ group: l.group || undefined, text: l.text }))}
               >
@@ -142,7 +146,7 @@ export function CodeWindow({ project, open, targetLabels, hasTarget, onPress, on
 
       {project.players.length > 0 && !edit && (
         <>
-          <div className="section-title">Players</div>
+          <div className="section-title"><h3>Players</h3></div>
           {(['home', 'away'] as const).map((team) =>
             players(team).length ? (
               <div key={team} className="label-group">

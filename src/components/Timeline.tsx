@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Instance, Project } from '../core/types';
 import { labelKey } from '../core/coding';
 import { fmt } from '../util';
+import { Check, Play, Star, X } from '@phosphor-icons/react';
 
 interface Props {
   project: Project;
@@ -20,6 +21,11 @@ export function Timeline({ project, duration, time, selectedId, openIds, onSeek,
   const [filter, setFilter] = useState('');
   const [flag, setFlag] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Fit the whole match to the visible width when a video loads.
+  useEffect(() => {
+    const w = scrollRef.current?.clientWidth ?? 0;
+    if (duration > 0 && w > 0) setZoom(Math.max(0.1, Math.min(30, Math.floor(((w - 24) / duration) * 10) / 10)));
+  }, [duration]);
   const drag = useRef<{ id: number; edge: 'start' | 'end' | 'move'; x0: number; s0: number; e0: number } | null>(null);
 
   const visible = useMemo(() => {
@@ -95,9 +101,9 @@ export function Timeline({ project, duration, time, selectedId, openIds, onSeek,
           <span className="muted">{visible.length} clips</span>
         </div>
         <div className="row-gap">
-          <button className="small" onClick={() => onPlay([...visible].sort((a, b) => a.start - b.start).map((i) => i.id))} disabled={!visible.length}>▶ Play filtered</button>
+          <button className="small" onClick={() => onPlay([...visible].sort((a, b) => a.start - b.start).map((i) => i.id))} disabled={!visible.length}><Play size={12} weight="fill" />Play these</button>
           <span className="muted">Zoom</span>
-          <input type="range" min={0.5} max={30} step={0.5} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
+          <input type="range" aria-label="Timeline zoom" min={0.1} max={30} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
         </div>
       </div>
       <div className="tl-body">
@@ -111,7 +117,7 @@ export function Timeline({ project, duration, time, selectedId, openIds, onSeek,
           {!rows.length && <div className="muted pad">No clips yet. Press a code button or its hotkey while the video plays.</div>}
         </div>
         <div className="tl-scroll" ref={scrollRef} onPointerMove={onMove} onPointerUp={onUp}>
-          <div style={{ width, position: 'relative' }}>
+          <div className="tl-canvas" style={{ width, position: 'relative', ['--stripe' as any]: `${zoom * 300}px` }}>
             <div className="tl-ruler" onPointerDown={(e) => {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
               onSeek((e.clientX - r.left) / zoom);
@@ -137,7 +143,7 @@ export function Timeline({ project, duration, time, selectedId, openIds, onSeek,
                     onDoubleClick={() => onPlay([i.id])}
                   >
                     <span className="edge l" onPointerDown={(e) => startDrag(e, i, 'start')} />
-                    {i.flag && <span className="flag">{i.flag === 'good' ? '✓' : i.flag === 'bad' ? '✗' : '★'}</span>}
+                    {i.flag && <span className="flag">{i.flag === 'good' ? <Check size={10} weight="bold" /> : i.flag === 'bad' ? <X size={10} weight="bold" /> : <Star size={10} weight="fill" />}</span>}
                     {i.labels.length > 0 && <span className="dot" />}
                     <span className="edge r" onPointerDown={(e) => startDrag(e, i, 'end')} />
                   </div>

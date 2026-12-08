@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Player, Project, Team } from '../core/types';
 import { uid } from '../core/template';
+import { X } from '@phosphor-icons/react';
 
 interface Props {
   project: Project;
@@ -50,7 +51,7 @@ export function Squad({ project, onChange }: Props) {
                   <td><input className="num" value={p.number} onChange={(e) => setPlayer(p.id, { number: e.target.value })} /></td>
                   <td><input value={p.name} onChange={(e) => setPlayer(p.id, { name: e.target.value })} /></td>
                   <td><input value={p.position ?? ''} onChange={(e) => setPlayer(p.id, { position: e.target.value })} /></td>
-                  <td><button className="small" onClick={() => onChange((pr) => ({ ...pr, players: pr.players.filter((x) => x.id !== p.id) }))}>✕</button></td>
+                  <td><button className="small" onClick={() => onChange((pr) => ({ ...pr, players: pr.players.filter((x) => x.id !== p.id) }))} aria-label={`Remove ${p.name}`}><X size={12} /></button></td>
                 </tr>
               ))}
             </tbody>

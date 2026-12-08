@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Drawing, Point } from '../core/types';
+import { FilmSlate } from '@phosphor-icons/react';
 
 export type Tool = 'none' | 'pen' | 'arrow' | 'line' | 'circle' | 'text';
 
@@ -10,6 +11,7 @@ interface Props {
   tool: Tool;
   color: string;
   onDraw: (d: Drawing) => void;
+  onOpen: () => void;
 }
 
 function drawShape(ctx: CanvasRenderingContext2D, d: Drawing, w: number, h: number) {
@@ -56,7 +58,7 @@ function drawShape(ctx: CanvasRenderingContext2D, d: Drawing, w: number, h: numb
   ctx.shadowBlur = 0;
 }
 
-export function VideoPlayer({ src, videoRef, drawings, tool, color, onDraw }: Props) {
+export function VideoPlayer({ src, videoRef, drawings, tool, color, onDraw, onOpen }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Drawing | null>(null);
@@ -138,8 +140,11 @@ export function VideoPlayer({ src, videoRef, drawings, tool, color, onDraw }: Pr
       ) : (
         <div className="video-empty">
           <video ref={videoRef} style={{ display: 'none' }} />
-          <p>Open a match video to start coding.</p>
-          <p className="muted">MP4 (H.264) plays best. Other formats depend on your browser.</p>
+          <div className="empty-pitch" aria-hidden="true" />
+          <h1>Load a match to start coding</h1>
+          <p>Pick the match file from your computer. MP4 plays best.</p>
+          <button className="primary big" onClick={onOpen}><FilmSlate size={18} weight="bold" />Open video</button>
+          <p className="keys"><kbd>Space</kbd> play <kbd>,</kbd> <kbd>.</kbd> step a frame <kbd>Enter</kbd> stop recording</p>
         </div>
       )}
       <canvas

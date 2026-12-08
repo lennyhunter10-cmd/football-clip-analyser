@@ -1,6 +1,7 @@
 import type { Flag, Instance, Project } from '../core/types';
 import { labelKey } from '../core/coding';
 import { fmt } from '../util';
+import { Check, ListPlus, Play, Star, Trash, X, DownloadSimple } from '@phosphor-icons/react';
 
 interface Props {
   project: Project;
@@ -16,8 +17,8 @@ interface Props {
 
 export function ClipPanel({ project, inst, isOpen, onUpdate, onDelete, onPlay, onAddToPlaylist, onExport, ffmpegOk }: Props) {
   const codes = [...new Set([...project.buttons.map((b) => b.name), ...project.instances.map((i) => i.code)])];
-  const flagBtn = (f: Flag, text: string) => (
-    <button className={`small ${inst.flag === f ? 'primary' : ''}`} onClick={() => onUpdate({ flag: inst.flag === f ? undefined : f })}>{text}</button>
+  const flagBtn = (f: Flag, text: React.ReactNode) => (
+    <button className={inst.flag === f ? 'on' : ''} aria-pressed={inst.flag === f} onClick={() => onUpdate({ flag: inst.flag === f ? undefined : f })}>{text}</button>
   );
   const nudge = (k: 'start' | 'end', d: number) => {
     const v = Math.max(0, inst[k] + d);
@@ -27,12 +28,12 @@ export function ClipPanel({ project, inst, isOpen, onUpdate, onDelete, onPlay, o
   return (
     <div className="clip-panel">
       <div className="panel-head">
-        <strong>Clip #{inst.id}{isOpen ? ' · recording' : ''}</strong>
+        <h2>Clip {inst.id}{isOpen && <span className="rec-badge">Recording</span>}</h2>
         <div className="row-gap">
-          <button className="small" onClick={onPlay}>▶ Play</button>
-          <button className="small" onClick={onAddToPlaylist}>Add to playlist</button>
-          <button className="small" disabled={!ffmpegOk} onClick={onExport}>Export</button>
-          <button className="small danger" onClick={onDelete}>Delete</button>
+          <button className="small" onClick={onPlay}><Play size={12} weight="fill" />Play</button>
+          <button className="small" onClick={onAddToPlaylist}><ListPlus size={14} />Add to playlist</button>
+          <button className="small" disabled={!ffmpegOk} onClick={onExport} title={ffmpegOk ? 'Export this clip as MP4' : 'Install FFmpeg to export video'}><DownloadSimple size={14} />Export</button>
+          <button className="small danger icon" onClick={onDelete} aria-label="Delete clip" title="Delete clip (Delete)"><Trash size={14} /></button>
         </div>
       </div>
       <div className="clip-grid">
@@ -50,10 +51,10 @@ export function ClipPanel({ project, inst, isOpen, onUpdate, onDelete, onPlay, o
           <button className="tiny" onClick={() => nudge('end', 1)}>+1s</button>
           <span className="muted">{(inst.end - inst.start).toFixed(1)}s · I/O keys set in/out at the playhead</span>
         </div></div>
-        <div className="row-gap">{flagBtn('good', '✓ Good')}{flagBtn('bad', '✗ Bad')}{flagBtn('fav', '★ Favourite')}
+        <div className="row-gap"><div className="segmented" role="group" aria-label="Flag">{flagBtn('good', <><Check size={12} weight="bold" />Good</>)}{flagBtn('bad', <><X size={12} weight="bold" />Bad</>)}{flagBtn('fav', <><Star size={12} weight="fill" />Favourite</>)}</div>
         <div className="chips">
           {inst.labels.length ? inst.labels.map((l, k) => (
-            <button key={k} className="chip on" title="Click to remove" onClick={() => onUpdate({ labels: inst.labels.filter((_, j) => j !== k) })}>{labelKey(l)} ✕</button>
+            <button key={k} className="chip on" title="Remove label" onClick={() => onUpdate({ labels: inst.labels.filter((_, j) => j !== k) })}>{labelKey(l)}<X size={10} weight="bold" /></button>
           )) : <span className="muted">No labels yet. Use the label or player buttons.</span>}
         </div></div>
         <input placeholder="Notes" value={inst.notes ?? ''} onChange={(e) => onUpdate({ notes: e.target.value || undefined })} />

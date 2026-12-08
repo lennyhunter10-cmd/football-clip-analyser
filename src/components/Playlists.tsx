@@ -3,6 +3,7 @@ import type { Project } from '../core/types';
 import { labelKey } from '../core/coding';
 import { uid } from '../core/template';
 import { fmt } from '../util';
+import { DotsSixVertical, Play, X } from '@phosphor-icons/react';
 
 interface Props {
   project: Project;
@@ -50,7 +51,7 @@ export function Playlists({ project, activeId, setActiveId, onChange, onPlay, on
         </div>
         {pl && (
           <div className="row-gap">
-            <button className="small" disabled={!ids.length} onClick={() => onPlay(ids)}>▶ Play all</button>
+            <button className="small" disabled={!ids.length} onClick={() => onPlay(ids)}><Play size={12} weight="fill" />Play all</button>
             <button className="small primary" disabled={!ids.length || !ffmpegOk} title={ffmpegOk ? '' : 'Install FFmpeg to export video'} onClick={() => onExport(ids, pl.name, 'reel')}>Export as one video</button>
             <button className="small" disabled={!ids.length || !ffmpegOk} onClick={() => onExport(ids, pl.name, 'separate')}>Export separate clips</button>
           </div>
@@ -77,7 +78,7 @@ export function Playlists({ project, activeId, setActiveId, onChange, onPlay, on
                   setDragIdx(null);
                 }}
               >
-                <span className="grip">⋮⋮</span>
+                <span className="grip" aria-hidden="true"><DotsSixVertical size={16} /></span>
                 <span className="swatch" style={{ background: project.buttons.find((b) => b.name === i.code)?.color ?? project.rowColors[i.code] ?? '#78909c' }} />
                 <button className="link" onClick={() => onPlay([i.id])}>{i.code}</button>
                 <span className="muted">{fmt(i.start)} · {(i.end - i.start).toFixed(1)}s</span>
@@ -88,7 +89,7 @@ export function Playlists({ project, activeId, setActiveId, onChange, onPlay, on
                   value={it.note ?? ''}
                   onChange={(e) => update({ items: pl.items.map((x, j) => (j === k ? { ...x, note: e.target.value } : x)) })}
                 />
-                <button className="small" onClick={() => update({ items: pl.items.filter((_, j) => j !== k) })} title="Remove from playlist">✕</button>
+                <button className="small" onClick={() => update({ items: pl.items.filter((_, j) => j !== k) })} title="Remove from playlist" aria-label="Remove from playlist"><X size={12} /></button>
               </li>
             );
           })}

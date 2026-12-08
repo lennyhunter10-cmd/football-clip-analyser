@@ -12,6 +12,10 @@ import { Playlists } from './components/Playlists';
 import { Squad } from './components/Squad';
 import { ClipPanel } from './components/ClipPanel';
 import { download, fmt, parseTime } from './util';
+import {
+  ArrowArcLeft, ArrowArcRight, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, CheckCircle,
+  DownloadSimple, FilmSlate, FolderOpen, FilePlus, FloppyDisk, Pause, Play, Scissors, UploadSimple, WarningCircle, X,
+} from '@phosphor-icons/react';
 
 type Tab = 'timeline' | 'matrix' | 'playlists' | 'squad';
 interface Job { id: string; state: string; progress: number; message: string; output?: string }
@@ -35,13 +39,21 @@ export default function App() {
   const [queue, setQueue] = useState<{ ids: number[]; k: number } | null>(null);
   const [activePlaylist, setActivePlaylist] = useState<string | null>(project.playlists[0]?.id ?? null);
   const [job, setJob] = useState<Job | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<string>('');
+  const [toastOn, setToastOn] = useState(false);
+  // One orchestrated moment on first load only; afterwards the code window never animates.
+  const [ready, setReady] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setReady(false), 1200);
+    return () => clearTimeout(t);
+  }, []);
 
   const toastTimer = useRef(0);
   const say = (msg: string) => {
     setToast(msg);
+    setToastOn(true);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
+    toastTimer.current = window.setTimeout(() => setToastOn(false), 3500);
   };
 
   const setProject = useCallback((fn: (p: Project) => Project, undoable = true) => update((s) => ({ ...s, project: fn(s.project) }), undoable), [update]);
@@ -341,50 +353,68 @@ export default function App() {
   const queueInfo = queue ? `Playing clip ${queue.k + 1} of ${queue.ids.length}` : null;
 
   return (
-    <div className="app">
+    <div className={`app ${ready ? 'app-ready' : ''}`}>
       <header className="topbar">
-        <div className="brand">⚽ Football Clip Analyser</div>
-        <input className="match-name" value={project.name} onChange={(e) => setProject((p) => ({ ...p, name: e.target.value }), false)} />
-        <div className="row-gap">
-          <button className="primary" onClick={openVideo}>Open video</button>
-          <button onClick={newMatch}>New match</button>
-          <button onClick={saveProject} title="Cmd/Ctrl+S">Save project</button>
-          <label className="file-btn">Open project<input type="file" accept=".json" onChange={(e) => { e.target.files?.[0] && openProject(e.target.files[0]); e.target.value = ''; }} /></label>
-          <label className="file-btn">Import XML<input type="file" accept=".xml" onChange={(e) => { e.target.files?.[0] && importXml(e.target.files[0]); e.target.value = ''; }} /></label>
-          <button onClick={() => download(`${project.name}.xml`, toXml(project), 'application/xml')} disabled={!project.instances.length}>Export XML</button>
-          <button onClick={() => download(`${project.name}.csv`, toCsv(project), 'text/csv')} disabled={!project.instances.length}>Export CSV</button>
-          <button onClick={undo} title="Undo (Cmd/Ctrl+Z)">↶</button>
-          <button onClick={redo} title="Redo (Shift+Cmd/Ctrl+Z)">↷</button>
+        <div className="brand" aria-label="Football Clip Analyser">
+          <span className="brand-mark"><Scissors size={16} weight="bold" /></span>
+          <span className="brand-name">Clip Analyser</span>
         </div>
-        <div className={`ffmpeg ${ffmpeg ? 'ok' : 'bad'}`} title={ffmpeg ?? 'FFmpeg not found'}>
-          {ffmpeg === undefined ? '…' : ffmpeg ? 'FFmpeg ready' : 'FFmpeg missing: video export off'}
+        <input className="match-name" aria-label="Match name" value={project.name} onChange={(e) => setProject((p) => ({ ...p, name: e.target.value }), false)} />
+        <nav className="toolbar" aria-label="File">
+          <button className="primary" onClick={openVideo}><FilmSlate size={16} weight="bold" />Open video</button>
+          <span className="tool-group">
+            <button className="ghost" onClick={newMatch}><FilePlus size={16} />New</button>
+            <label className="ghost file-btn"><FolderOpen size={16} />Open<input type="file" accept=".json" onChange={(e) => { e.target.files?.[0] && openProject(e.target.files[0]); e.target.value = ''; }} /></label>
+            <button className="ghost" onClick={saveProject} title="Cmd/Ctrl+S"><FloppyDisk size={16} />Save</button>
+          </span>
+          <span className="tool-group">
+            <label className="ghost file-btn"><UploadSimple size={16} />Import XML<input type="file" accept=".xml" onChange={(e) => { e.target.files?.[0] && importXml(e.target.files[0]); e.target.value = ''; }} /></label>
+            <button className="ghost" onClick={() => download(`${project.name}.xml`, toXml(project), 'application/xml')} disabled={!project.instances.length}><DownloadSimple size={16} />XML</button>
+            <button className="ghost" onClick={() => download(`${project.name}.csv`, toCsv(project), 'text/csv')} disabled={!project.instances.length}><DownloadSimple size={16} />CSV</button>
+          </span>
+          <span className="tool-group">
+            <button className="ghost icon" onClick={undo} title="Undo (Cmd/Ctrl+Z)" aria-label="Undo"><ArrowArcLeft size={16} /></button>
+            <button className="ghost icon" onClick={redo} title="Redo (Shift+Cmd/Ctrl+Z)" aria-label="Redo"><ArrowArcRight size={16} /></button>
+          </span>
+        </nav>
+        <div className={`ffmpeg ${ffmpeg ? 'ok' : ffmpeg === null ? 'bad' : ''}`} title={ffmpeg ?? 'Install FFmpeg to export video (macOS: brew install ffmpeg)'}>
+          {ffmpeg === undefined ? 'Checking FFmpeg' : ffmpeg ? <><CheckCircle size={14} weight="fill" />Video export ready</> : <><WarningCircle size={14} weight="fill" />Install FFmpeg to export video</>}
         </div>
       </header>
 
       <main className="main">
         <section className="left">
-          <VideoPlayer src={videoSrc} videoRef={videoRef} drawings={visibleDrawings || []} tool={tool} color={penColor} onDraw={addDrawing} />
+          <div className="video-shell">
+            <VideoPlayer src={videoSrc} videoRef={videoRef} drawings={visibleDrawings || []} tool={tool} color={penColor} onDraw={addDrawing} onOpen={openVideo} />
+          </div>
           <div className="transport">
-            <button onClick={() => seek(time - 5)} title="Back 5s (J)">⏪</button>
-            <button onClick={() => { videoRef.current?.pause(); seek(time - FRAME); }} title="Previous frame (,)">⏮</button>
-            <button className="play" onClick={togglePlay} title="Play/pause (Space)">{playing ? '⏸' : '▶'}</button>
-            <button onClick={() => { videoRef.current?.pause(); seek(time + FRAME); }} title="Next frame (.)">⏭</button>
-            <button onClick={() => seek(time + 5)} title="Forward 5s">⏩</button>
-            <span className="clock">{fmt(time)} / {fmt(duration)}</span>
+            <div className="scoreboard" aria-live="off">
+              <span className="clock">{fmt(time)}</span>
+              <span className="clock-total">{fmt(duration, false)}</span>
+            </div>
+            <div className="transport-buttons">
+              <button className="ghost icon" onClick={() => seek(time - 5)} title="Back 5 s (J)" aria-label="Back 5 seconds"><CaretDoubleLeft size={18} /></button>
+              <button className="ghost icon" onClick={() => { videoRef.current?.pause(); seek(time - FRAME); }} title="Previous frame (,)" aria-label="Previous frame"><CaretLeft size={18} /></button>
+              <button className="play" onClick={togglePlay} title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={20} weight="fill" /> : <Play size={20} weight="fill" />}</button>
+              <button className="ghost icon" onClick={() => { videoRef.current?.pause(); seek(time + FRAME); }} title="Next frame (.)" aria-label="Next frame"><CaretRight size={18} /></button>
+              <button className="ghost icon" onClick={() => seek(time + 5)} title="Forward 5 s" aria-label="Forward 5 seconds"><CaretDoubleRight size={18} /></button>
+            </div>
             <input className="scrub" type="range" min={0} max={duration || 0} step={0.04} value={time} onChange={(e) => seek(Number(e.target.value))} />
-            <select value={rate} onChange={(e) => setSpeed(Number(e.target.value))} title="Speed (L = faster)">
+            <select className="speed" aria-label="Playback speed" value={rate} onChange={(e) => setSpeed(Number(e.target.value))} title="Speed (L = faster)">
               {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
             </select>
-            <input className="goto" placeholder="Go to mm:ss" onKeyDown={(e) => { if (e.key === 'Enter') { const t = parseTime((e.target as HTMLInputElement).value); if (t != null) seek(t); (e.target as HTMLInputElement).blur(); } }} />
+            <input className="goto" aria-label="Go to time" placeholder="Go to 45:00" onKeyDown={(e) => { if (e.key === 'Enter') { const t = parseTime((e.target as HTMLInputElement).value); if (t != null) seek(t); (e.target as HTMLInputElement).blur(); } }} />
           </div>
           <div className="drawbar">
-            <span className="muted">Draw:</span>
-            {(['none', 'pen', 'arrow', 'line', 'circle', 'text'] as Tool[]).map((t) => (
-              <button key={t} className={`small ${tool === t ? 'primary' : ''}`} onClick={() => setTool(t)}>{t === 'none' ? 'Off' : t[0].toUpperCase() + t.slice(1)}</button>
-            ))}
-            <input type="color" value={penColor} onChange={(e) => setPenColor(e.target.value)} />
+            <span className="drawbar-title">Draw</span>
+            <div className="segmented" role="group" aria-label="Drawing tool">
+              {(['none', 'pen', 'arrow', 'line', 'circle', 'text'] as Tool[]).map((t) => (
+                <button key={t} className={tool === t ? 'on' : ''} aria-pressed={tool === t} onClick={() => setTool(t)}>{t === 'none' ? 'Off' : t[0].toUpperCase() + t.slice(1)}</button>
+              ))}
+            </div>
+            <input className="swatch-input" type="color" aria-label="Drawing colour" value={penColor} onChange={(e) => setPenColor(e.target.value)} />
             {tool !== 'none' && <span className="muted">Pauses the video. Drawings are saved on {drawTarget ? `clip #${drawTarget.id}` : 'the selected clip'}.</span>}
-            {queueInfo && <span className="queue">{queueInfo} <button className="tiny" onClick={() => { setQueue(null); videoRef.current?.pause(); }}>Stop</button></span>}
+            {queueInfo && <span className="queue">{queueInfo}<button className="tiny" onClick={() => { setQueue(null); videoRef.current?.pause(); }}>Stop</button></span>}
           </div>
           {selected && (
             <ClipPanel
@@ -415,12 +445,16 @@ export default function App() {
       </main>
 
       <section className="bottom">
-        <nav className="tabs">
-          {(['timeline', 'matrix', 'playlists', 'squad'] as Tab[]).map((t) => (
-            <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-              {t === 'timeline' ? `Timeline (${project.instances.length})` : t === 'matrix' ? 'Matrix' : t === 'playlists' ? `Playlists (${project.playlists.length})` : `Squads (${project.players.length})`}
-            </button>
-          ))}
+        <nav className="tabs" role="tablist">
+          {(['timeline', 'matrix', 'playlists', 'squad'] as Tab[]).map((t) => {
+            const count = t === 'timeline' ? project.instances.length : t === 'playlists' ? project.playlists.length : t === 'squad' ? project.players.length : null;
+            return (
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+                {t === 'timeline' ? 'Timeline' : t === 'matrix' ? 'Matrix' : t === 'playlists' ? 'Playlists' : 'Squads'}
+                {count != null && <span className="count">{count}</span>}
+              </button>
+            );
+          })}
         </nav>
         <div className="tab-body">
           {tab === 'timeline' && (
@@ -436,14 +470,12 @@ export default function App() {
         </div>
       </section>
 
-      {job && (
-        <div className="job">
-          {job.state === 'running' && <><div className="bar"><div style={{ width: `${Math.round(job.progress * 100)}%` }} /></div><span>{job.message}</span></>}
-          {job.state === 'done' && <><span>Export finished.</span><button className="small" onClick={() => fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: job.output }) })}>Show file</button><button className="small" onClick={() => setJob(null)}>✕</button></>}
-          {job.state === 'error' && <><span>Export failed: {job.message}</span><button className="small" onClick={() => setJob(null)}>✕</button></>}
-        </div>
-      )}
-      {toast && <div className="toast">{toast}</div>}
+      <div className={`job ${job ? 'show' : ''}`} role="status" aria-live="polite">
+        {job?.state === 'running' && <><div className="bar"><div style={{ transform: `scaleX(${job.progress || 0.02})` }} /></div><span>{job.message}</span></>}
+        {job?.state === 'done' && <><CheckCircle size={18} weight="fill" className="ok-icon" /><span>Export finished</span><button className="small" onClick={() => fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: job.output }) })}>Show file</button><button className="ghost icon" aria-label="Dismiss" onClick={() => setJob(null)}><X size={14} /></button></>}
+        {job?.state === 'error' && <><WarningCircle size={18} weight="fill" className="bad-icon" /><span>Export failed: {job.message}</span><button className="ghost icon" aria-label="Dismiss" onClick={() => setJob(null)}><X size={14} /></button></>}
+      </div>
+      <div className={`toast ${toastOn ? 'show' : ''}`} role="status" aria-live="polite">{toast}</div>
     </div>
   );
 }
