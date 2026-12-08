@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyLabel, extendOpen, labelTargets, pressButton, stopAll } from './core/coding';
-import type { Drawing, Instance, Label, Project } from './core/types';
+import type { Drawing, Instance, Label, PitchLoc, Project } from './core/types';
+import { DEFAULT_PITCH, calibrate, clampToPitch, type CalibrationPair, type PitchPoint, type PitchSize } from './core/pitch';
 import { newProject, uid } from './core/template';
 import { parseXml, toCsv, toXml } from './core/xml';
 import { useAppState } from './store';
@@ -11,13 +12,15 @@ import { MatrixView } from './components/MatrixView';
 import { Playlists } from './components/Playlists';
 import { Squad } from './components/Squad';
 import { ClipPanel } from './components/ClipPanel';
+import { CalibratePanel } from './components/CalibratePanel';
+import { PitchMap } from './components/PitchMap';
 import { download, fmt, parseTime } from './util';
 import {
-  ArrowArcLeft, ArrowArcRight, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, CheckCircle,
+  ArrowArcLeft, ArrowArcRight, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight, CheckCircle, Crosshair,
   DownloadSimple, FilmSlate, FolderOpen, FilePlus, FloppyDisk, Pause, Play, Scissors, UploadSimple, WarningCircle, X,
 } from '@phosphor-icons/react';
 
-type Tab = 'timeline' | 'matrix' | 'playlists' | 'squad';
+type Tab = 'timeline' | 'matrix' | 'map' | 'playlists' | 'squad';
 interface Job { id: string; state: string; progress: number; message: string; output?: string }
 
 const FRAME = 1 / 25;
@@ -41,6 +44,8 @@ export default function App() {
   const [job, setJob] = useState<Job | null>(null);
   const [toast, setToast] = useState<string>('');
   const [toastOn, setToastOn] = useState(false);
+  const [calibDraft, setCalibDraft] = useState<{ pairs: CalibrationPair[]; active: string | null; size: PitchSize } | null>(null);
+  const [showLines, setShowLines] = useState(false);
   // One orchestrated moment on first load only; afterwards the code window never animates.
   const [ready, setReady] = useState(true);
   useEffect(() => {
@@ -258,6 +263,49 @@ export default function App() {
     if (drawTarget.id !== selectedId) update((s) => ({ ...s, selectedId: drawTarget.id }), false);
   };
 
+  // --- Pitch calibration and locations -------------------------------------------------------
+  const pitchSize = project.pitch ?? DEFAULT_PITCH;
+  const videoAspect = () => {
+    const v = videoRef.current;
+    return v && v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+  };
+  const calibResult = useMemo(
+    () => (calibDraft ? calibrate(calibDraft.pairs, calibDraft.size, videoAspect(), time) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [calibDraft],
+  );
+  const startCalibration = () => {
+    if (!videoSrc) return say('Open a video first.');
+    videoRef.current?.pause();
+    setTool('none');
+    setCalibDraft({ pairs: project.calibration?.pairs ?? [], active: null, size: pitchSize });
+  };
+  const placePoint = (landmark: string, image: { x: number; y: number }) =>
+    setCalibDraft((d) => d && { ...d, active: landmark, pairs: [...d.pairs.filter((p) => p.landmark !== landmark), { landmark, image }] });
+  const saveCalibration = () => {
+    if (!calibDraft || !calibResult?.ok) return;
+    const { calibration } = calibResult;
+    setProject((p) => ({ ...p, pitch: calibDraft.size, calibration }));
+    setCalibDraft(null);
+    setShowLines(true);
+    say(`Pitch calibrated. Points are off by ${calibration.rms.toFixed(2)} m on average.`);
+  };
+  const setLoc = (id: number, loc: PitchLoc | undefined) => {
+    updateInstance(id, { loc });
+    if (id !== selectedId) update((s) => ({ ...s, selectedId: id }), false);
+  };
+  const locate = (a: PitchPoint | null, b?: PitchPoint) => {
+    if (!a) return say('Calibrate the pitch first, or place the clip by hand on the Pitch map tab.');
+    if (!drawTarget) return say('Select or code a clip first: the location is saved on a clip.');
+    const A = clampToPitch(a, pitchSize);
+    if (!A) return say('That point is off the pitch.');
+    const B = b && clampToPitch(b, pitchSize);
+    const r = (v: number) => +v.toFixed(2);
+    setLoc(drawTarget.id, B ? { x: r(A.x), y: r(A.y), x2: r(B.x), y2: r(B.y) } : { x: r(A.x), y: r(A.y) });
+  };
+  const liveCalibration = calibDraft ? (calibResult?.ok ? calibResult.calibration : null) : project.calibration ?? null;
+  const groundMarks = !playing && selected?.loc ? [selected.loc] : [];
+
   // --- Files --------------------------------------------------------------------------------
   const saveProject = () => download(`${project.name || 'match'}.fca.json`, JSON.stringify(project, null, 2), 'application/json');
   const openProject = (f: File) =>
@@ -385,7 +433,18 @@ export default function App() {
       <main className="main">
         <section className="left">
           <div className="video-shell">
-            <VideoPlayer src={videoSrc} videoRef={videoRef} drawings={visibleDrawings || []} tool={tool} color={penColor} onDraw={addDrawing} onOpen={openVideo} />
+            <VideoPlayer
+              src={videoSrc}
+              videoRef={videoRef}
+              drawings={calibDraft ? [] : visibleDrawings || []}
+              tool={calibDraft ? 'none' : tool}
+              color={penColor}
+              onDraw={addDrawing}
+              onOpen={openVideo}
+              pitch={{ calibration: liveCalibration, size: calibDraft?.size ?? pitchSize, showLines, marks: groundMarks }}
+              calib={calibDraft && { pairs: calibDraft.pairs, active: calibDraft.active, onPlace: placePoint }}
+              onLocate={locate}
+            />
           </div>
           <div className="transport">
             <div className="scoreboard" aria-live="off">
@@ -408,15 +467,37 @@ export default function App() {
           <div className="drawbar">
             <span className="drawbar-title">Draw</span>
             <div className="segmented" role="group" aria-label="Drawing tool">
-              {(['none', 'pen', 'arrow', 'line', 'circle', 'text'] as Tool[]).map((t) => (
-                <button key={t} className={tool === t ? 'on' : ''} aria-pressed={tool === t} onClick={() => setTool(t)}>{t === 'none' ? 'Off' : t[0].toUpperCase() + t.slice(1)}</button>
+              {(['none', 'pen', 'arrow', 'line', 'circle', 'text', 'loc'] as Tool[]).map((t) => (
+                <button key={t} className={tool === t ? 'on' : ''} aria-pressed={tool === t} disabled={!!calibDraft} onClick={() => setTool(t)} title={t === 'loc' ? 'Click where the event happened; drag from start to end for a pass' : undefined}>
+                  {t === 'none' ? 'Off' : t === 'loc' ? 'Location' : t[0].toUpperCase() + t.slice(1)}
+                </button>
               ))}
             </div>
             <input className="swatch-input" type="color" aria-label="Drawing colour" value={penColor} onChange={(e) => setPenColor(e.target.value)} />
-            {tool !== 'none' && <span className="muted">Pauses the video. Drawings are saved on {drawTarget ? `clip #${drawTarget.id}` : 'the selected clip'}.</span>}
+            <span className="pitch-tools">
+              <span className="drawbar-title">Pitch</span>
+              <button className="small" onClick={startCalibration} disabled={!!calibDraft}><Crosshair size={14} />{project.calibration ? 'Recalibrate' : 'Calibrate'}</button>
+              <button className={`small ${showLines ? 'on' : ''}`} aria-pressed={showLines} disabled={!project.calibration} onClick={() => setShowLines(!showLines)} title={project.calibration ? 'Show the calibrated pitch lines over the video' : 'Calibrate the pitch first'}>Lines</button>
+            </span>
+            {tool === 'loc' && <span className="muted">{project.calibration ? `Click where it happened, or drag from start to end. Saved on ${drawTarget ? `clip #${drawTarget.id}` : 'the selected clip'}.` : 'Calibrate the pitch first to tag locations on the video.'}</span>}
+            {tool !== 'none' && tool !== 'loc' && <span className="muted">Pauses the video. Drawings are saved on {drawTarget ? `clip #${drawTarget.id}` : 'the selected clip'}.</span>}
             {queueInfo && <span className="queue">{queueInfo}<button className="tiny" onClick={() => { setQueue(null); videoRef.current?.pause(); }}>Stop</button></span>}
           </div>
-          {selected && (
+          {calibDraft && (
+            <CalibratePanel
+              size={calibDraft.size}
+              pairs={calibDraft.pairs}
+              active={calibDraft.active}
+              result={calibResult}
+              onPick={(id) => setCalibDraft((d) => d && { ...d, active: id })}
+              onSize={(size) => setCalibDraft((d) => d && { ...d, size })}
+              onUndo={() => setCalibDraft((d) => d && { ...d, pairs: d.pairs.slice(0, -1) })}
+              onClear={() => setCalibDraft((d) => d && { ...d, pairs: [], active: null })}
+              onCancel={() => setCalibDraft(null)}
+              onSave={saveCalibration}
+            />
+          )}
+          {selected && !calibDraft && (
             <ClipPanel
               project={project}
               inst={selected}
@@ -427,6 +508,8 @@ export default function App() {
               onPlay={() => playClips([selected.id])}
               onAddToPlaylist={() => addToPlaylist([selected.id])}
               onExport={() => exportClips([selected.id], `${selected.code} ${selected.id}`, 'reel')}
+              pitchSize={pitchSize}
+              onClearLoc={() => updateInstance(selected.id, { loc: undefined })}
             />
           )}
         </section>
@@ -446,11 +529,11 @@ export default function App() {
 
       <section className="bottom">
         <nav className="tabs" role="tablist">
-          {(['timeline', 'matrix', 'playlists', 'squad'] as Tab[]).map((t) => {
-            const count = t === 'timeline' ? project.instances.length : t === 'playlists' ? project.playlists.length : t === 'squad' ? project.players.length : null;
+          {(['timeline', 'matrix', 'map', 'playlists', 'squad'] as Tab[]).map((t) => {
+            const count = t === 'timeline' ? project.instances.length : t === 'playlists' ? project.playlists.length : t === 'squad' ? project.players.length : t === 'map' ? project.instances.filter((i) => i.loc).length : null;
             return (
               <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-                {t === 'timeline' ? 'Timeline' : t === 'matrix' ? 'Matrix' : t === 'playlists' ? 'Playlists' : 'Squads'}
+                {t === 'timeline' ? 'Timeline' : t === 'matrix' ? 'Matrix' : t === 'map' ? 'Pitch map' : t === 'playlists' ? 'Playlists' : 'Squads'}
                 {count != null && <span className="count">{count}</span>}
               </button>
             );
@@ -462,6 +545,9 @@ export default function App() {
           )}
           {tab === 'matrix' && (
             <MatrixView project={project} halfTime={project.halfTime ?? null} onSetHalfTime={(t) => setProject((p) => ({ ...p, halfTime: t ?? undefined }))} onPlay={playClips} onAddToPlaylist={addToPlaylist} />
+          )}
+          {tab === 'map' && (
+            <PitchMap project={project} selectedId={selectedId} onSelect={(id) => { update((s) => ({ ...s, selectedId: id }), false); const i = project.instances.find((x) => x.id === id); if (i) seek(i.start); }} onPlay={playClips} onSetLoc={setLoc} />
           )}
           {tab === 'playlists' && (
             <Playlists project={project} activeId={activePlaylist} setActiveId={setActivePlaylist} onChange={setProject} onPlay={playClips} onExport={exportClips} ffmpegOk={!!ffmpeg} />
