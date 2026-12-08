@@ -156,3 +156,13 @@ describe('Sportscode-style XML', () => {
     expect(first).toBe('1,Shot,10.00,20.00,10.00,,,On target,9 Jones');
   });
 });
+
+describe('CSV safety', () => {
+  it('neutralises spreadsheet formulas in free text', () => {
+    const p = sample();
+    p.instances = [{ id: 1, code: '=HYPERLINK("x")', start: 0, end: 1, labels: [], notes: '+cmd' }];
+    const row = toCsv(p).split('\n')[1];
+    expect(row).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(row).toContain("'+cmd");
+  });
+});

@@ -64,7 +64,7 @@ export function Playlists({ project, activeId, setActiveId, onChange, onPlay, on
             const i = inst(it.instanceId)!;
             return (
               <li
-                key={k}
+                key={`${it.instanceId}-${k}`}
                 draggable
                 onDragStart={() => setDragIdx(k)}
                 onDragOver={(e) => e.preventDefault()}

@@ -103,7 +103,9 @@ export function parseXml(text: string): XmlImport {
 
 export function toCsv(project: Project): string {
   const q = (s: string | number) => {
-    const v = String(s);
+    let v = String(s);
+    // Stop spreadsheet apps treating free text as a formula (CSV injection).
+    if (typeof s === 'string' && /^[=+\-@\t\r]/.test(v)) v = `'${v}`;
     return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
   };
   const groups = [...new Set(project.instances.flatMap((i) => i.labels.map((l) => l.group ?? '')))].sort();

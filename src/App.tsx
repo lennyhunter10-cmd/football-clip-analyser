@@ -37,10 +37,11 @@ export default function App() {
   const [job, setJob] = useState<Job | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  const toastTimer = useRef(0);
   const say = (msg: string) => {
     setToast(msg);
-    window.clearTimeout((say as any).t);
-    (say as any).t = window.setTimeout(() => setToast(null), 3500);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
   };
 
   const setProject = useCallback((fn: (p: Project) => Project, undoable = true) => update((s) => ({ ...s, project: fn(s.project) }), undoable), [update]);
@@ -97,7 +98,8 @@ export default function App() {
     v.addEventListener('seeked', onSeek);
     let raf = 0;
     const tick = () => {
-      setTime(v.currentTime);
+      // Only re-render when the playhead actually moved (not 60 times a second while paused).
+      setTime((prev) => (prev === v.currentTime ? prev : v.currentTime));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -112,7 +114,11 @@ export default function App() {
 
   // Grow recording clips with the playhead.
   useEffect(() => {
-    if (open.length) update((s) => ({ ...s, ...extendOpen(s, time) }), false);
+    if (!open.length) return;
+    update((s) => {
+      const next = extendOpen(s, time);
+      return next === s ? s : { ...s, ...next };
+    }, false);
   }, [time, open.length, update]);
 
   const seek = (t: number) => {
@@ -246,7 +252,9 @@ export default function App() {
     f.text().then((t) => {
       const p = JSON.parse(t) as Project;
       if (p.version !== 1 || !Array.isArray(p.instances)) throw new Error('Not a Football Clip Analyser project');
-      update(() => ({ project: p, open: [], selectedId: null }));
+      // Never trust nextId from a file: a stale value would reuse clip IDs.
+      const nextId = Math.max(p.nextId || 1, ...p.instances.map((i) => i.id + 1));
+      update(() => ({ project: { ...newProject(), ...p, nextId }, open: [], selectedId: null }));
       setVideoSrc(null);
       if (p.videoPath) openVideoPath(p.videoPath);
     }).catch((e) => say(e.message));
@@ -315,7 +323,11 @@ export default function App() {
     const b = project.buttons.find((x) => x.hotkey === k);
     if (b) { e.preventDefault(); press(b.id); return; }
     const lb = project.labelButtons.find((x) => x.hotkey === k);
-    if (lb) { e.preventDefault(); label({ group: lb.group || undefined, text: lb.text }); }
+    if (lb) {
+      e.preventDefault();
+      if (!labelTargets(state, selectedId).length) return say('Code or select a clip first, then add labels.');
+      label({ group: lb.group || undefined, text: lb.text });
+    }
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyHandler.current?.(e);

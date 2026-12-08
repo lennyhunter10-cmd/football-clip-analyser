@@ -10,6 +10,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, execFile } from 'node:child_process';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,14 +40,54 @@ const MIME = {
 // Only files the user picked can be streamed.
 const allowedVideos = new Set();
 
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** True when `child` is inside `parent` (not just a string prefix like /exports2). */
+function isInside(parent, child) {
+  const rel = path.relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
+ * Block other websites from driving this local server: only accept requests addressed to
+ * localhost (stops DNS rebinding) and, when the browser sends an Origin, only from this app.
+ */
+function isTrustedRequest(req) {
+  const host = String(req.headers.host || '');
+  const okHosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`, `localhost:5173`, `127.0.0.1:5173`];
+  if (!okHosts.includes(host)) return false;
+  const origin = req.headers.origin;
+  if (origin && !okHosts.some((h) => origin === `http://${h}`)) return false;
+  return true;
+}
+
+function sendFile(res, abs, opts) {
+  // pipeline() closes the file when the browser aborts a range request (it does on every seek).
+  pipeline(fs.createReadStream(abs, opts), res, () => undefined);
+}
+
 function json(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
 }
 
+const MAX_BODY = 5 * 1024 * 1024;
+
 async function readBody(req) {
+  // Requiring JSON forces a CORS preflight for cross-site requests, which this server never approves.
+  if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
   const chunks = [];
-  for await (const c of req) chunks.push(c);
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > MAX_BODY) throw new HttpError(413, 'Request too large');
+    chunks.push(c);
+  }
   const text = Buffer.concat(chunks).toString('utf8');
   return text ? JSON.parse(text) : {};
 }
@@ -123,10 +164,10 @@ async function streamVideo(req, res, p) {
       'Content-Range': `bytes ${start}-${end}/${st.size}`,
       'Accept-Ranges': 'bytes',
     });
-    fs.createReadStream(abs, { start, end }).pipe(res);
+    sendFile(res, abs, { start, end });
   } else {
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes' });
-    fs.createReadStream(abs).pipe(res);
+    sendFile(res, abs);
   }
 }
 
@@ -180,7 +221,7 @@ function reveal(p) {
 
 async function serveStatic(req, res, urlPath) {
   let p = path.normalize(path.join(DIST, decodeURIComponent(urlPath)));
-  if (!p.startsWith(DIST)) return json(res, 403, { error: 'forbidden' });
+  if (!isInside(DIST, p)) return json(res, 403, { error: 'forbidden' });
   try {
     const st = await fsp.stat(p);
     if (st.isDirectory()) p = path.join(p, 'index.html');
@@ -198,6 +239,7 @@ async function serveStatic(req, res, urlPath) {
 }
 
 const server = http.createServer(async (req, res) => {
+  if (!isTrustedRequest(req)) return json(res, 403, { error: 'Requests from other sites are not allowed' });
   const url = new URL(req.url, `http://${req.headers.host}`);
   try {
     if (url.pathname === '/api/status') {
@@ -222,6 +264,7 @@ const server = http.createServer(async (req, res) => {
       const id = String(++jobSeq);
       const job = { id, state: 'running', progress: 0, message: 'Starting' };
       jobs.set(id, job);
+      if (jobs.size > 50) jobs.delete(jobs.keys().next().value);
       exportClips(job, body)
         .then((r) => Object.assign(job, { state: 'done', progress: 1, message: 'Done', ...r }))
         .catch((e) => Object.assign(job, { state: 'error', message: e.message }));
@@ -234,15 +277,24 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/reveal' && req.method === 'POST') {
       const body = await readBody(req);
       const p = path.resolve(body.path || '');
-      if (!p.startsWith(EXPORT_DIR)) return json(res, 403, { error: 'forbidden' });
+      if (!isInside(EXPORT_DIR, p)) return json(res, 403, { error: 'forbidden' });
       reveal(p);
       return json(res, 200, { ok: true });
     }
     if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'Not found' });
     return await serveStatic(req, res, url.pathname);
   } catch (e) {
-    return json(res, 500, { error: e.message });
+    return json(res, e.status || 500, { error: e.message });
   }
+});
+
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\n  Port ${PORT} is already in use. Football Clip Analyser may already be running: open http://localhost:${PORT}`);
+    console.error('  Or start it on another port: PORT=5180 npm start\n');
+    process.exit(1);
+  }
+  throw e;
 });
 
 server.listen(PORT, '127.0.0.1', async () => {
