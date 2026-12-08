@@ -11,7 +11,13 @@ You need two free tools, installed once:
 1. **Node.js** (LTS) from https://nodejs.org
 2. **FFmpeg**, for exporting video clips. With [Homebrew](https://brew.sh): `brew install ffmpeg`
 
-Then either double-click **`start.command`** in this folder (the first time, right-click → Open, because macOS blocks unsigned scripts), or run in Terminal:
+### Make it a Mac app (recommended)
+
+Double-click **`Install Mac App.command`** in this folder (the first time, right-click → Open). It builds **Football Clip Analyser** into Applications with its own icon. From then on open it from Launchpad, Finder or the Dock like any other app: it starts everything itself and opens in its own window (in Chrome, Edge or Brave if you have one, otherwise your default browser). To keep it in the Dock, right-click its Dock icon → Options → Keep in Dock. Quit it from the Dock to stop it. The first start installs packages and takes about a minute. If something goes wrong, details are in `~/Library/Logs/Football Clip Analyser.log`. If you move this folder, run the installer again.
+
+### Or start it by hand
+
+Either double-click **`start.command`** in this folder (the first time, right-click → Open, because macOS blocks unsigned scripts), or run in Terminal:
 
 ```bash
 cd football-clip-analyser

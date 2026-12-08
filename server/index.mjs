@@ -119,7 +119,8 @@ function pickFile(kind) {
     const done = (err, stdout) => resolve(err ? null : String(stdout).trim() || null);
     if (process.platform === 'darwin') {
       const prompt = kind === 'video' ? 'Choose a match video' : 'Choose a file';
-      execFile('osascript', ['-e', `POSIX path of (choose file with prompt "${prompt}")`], done);
+      // `activate` brings the dialog in front of the app window when started from the Mac app.
+      execFile('osascript', ['-e', 'activate', '-e', `POSIX path of (choose file with prompt "${prompt}")`], done);
     } else if (process.platform === 'win32') {
       const ps =
         'Add-Type -AssemblyName System.Windows.Forms;$d=New-Object System.Windows.Forms.OpenFileDialog;' +
